@@ -15,11 +15,11 @@
     defaultSize: 'M',
     colors: ['#E91E8C','#3F51B5','#4CAF50'],
     ratingBars: {
-      'Very Good': 2400,
-      'Good': 1100,
-      'Ok-Ok': 600,
-      'Bad': 300,
-      'Very Bad': 200
+      '5★': 1668,
+      '4★': 554,
+      '3★': 232,
+      '2★': 109,
+      '1★': 309
     }
   },
   skincare: {
@@ -38,11 +38,11 @@
     defaultSize: null,
     colors: ['#FF9800','#FFC107','#FF5722'],
     ratingBars: {
-      'Very Good': 1400,
-      'Good': 800,
-      'Ok-Ok': 400,
-      'Bad': 250,
-      'Very Bad': 200
+      '5★': 1200,
+      '4★': 720,
+      '3★': 480,
+      '2★': 240,
+      '1★': 207
     }
   },
   home: {
@@ -61,11 +61,11 @@
     defaultSize: 'Double',
     colors: ['#2196F3','#9C27B0','#F44336'],
     ratingBars: {
-      'Very Good': 1800,
-      'Good': 900,
-      'Ok-Ok': 500,
-      'Bad': 220,
-      'Very Bad': 180
+      '5★': 1440,
+      '4★': 648,
+      '3★': 360,
+      '2★': 120,
+      '1★': 153
     }
   }
 }

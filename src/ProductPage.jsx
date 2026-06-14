@@ -250,14 +250,15 @@ export default function ProductPage({ product, setScreen }) {
             {Object.entries(product.ratingBars).map(([label, count]) => {
               const max = Math.max(...Object.values(product.ratingBars))
               const pct = (count / max) * 100
-              const color = label === 'Very Good' ? '#2E7D32' : label === 'Good' ? '#558B2F' : label === 'Ok-Ok' ? '#F9A825' : label === 'Bad' ? '#EF5350' : '#C62828'
+              const starCount = parseInt(label.charAt(0))
+              const color = starCount === 5 ? '#2E7D32' : starCount === 4 ? '#558B2F' : starCount === 3 ? '#F9A825' : starCount === 2 ? '#EF5350' : '#C62828'
               return (
                 <div key={label} className="flex-row align-center" style={{ gap: 8 }}>
-                  <div className="gray" style={{ fontSize: 11, width: 55 }}>{label}</div>
+                  <div className="gray" style={{ fontSize: 11, width: 20 }}>{label}</div>
                   <div className="flex-1" style={{ height: 6, backgroundColor: '#F0F0F0', borderRadius: 3, overflow: 'hidden' }}>
                     <div style={{ width: `${pct}%`, height: '100%', backgroundColor: color }} />
                   </div>
-                  <div className="gray" style={{ fontSize: 11, width: 30, textAlign: 'right' }}>{count}</div>
+                  <div className="gray" style={{ fontSize: 11, width: 50, textAlign: 'right' }}>{count}</div>
                 </div>
               )
             })}
