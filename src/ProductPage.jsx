@@ -41,11 +41,11 @@ export default function ProductPage({ product, setScreen }) {
     setIsLoadingChips(true)
     setChipsError(null)
 
-    const resTax = await fetch(`http://localhost:8000/api/taxonomy?category=${product.category}`)
+    const resTax = await fetch(`${import.meta.env.VITE_API_URL}/api/taxonomy?category=${product.category}`)
     const tax = await resTax.json()
     setTaxonomy(tax || [])
 
-    const resRev = await fetch(`http://localhost:8000/api/reviews?product_id=${product.id}&category=${product.category}`)
+    const resRev = await fetch(`${import.meta.env.VITE_API_URL}/api/reviews?product_id=${product.id}&category=${product.category}`)
     const revs = await resRev.json()
     setReviews(revs || [])
 
@@ -111,7 +111,7 @@ export default function ProductPage({ product, setScreen }) {
     setIsSubmitting(true)
 
     try {
-      await fetch(`http://localhost:8000/api/reviews`, {
+      await fetch(`${import.meta.env.VITE_API_URL}/api/reviews`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -130,7 +130,7 @@ export default function ProductPage({ product, setScreen }) {
 
       showToast('✅ Review submitted!')
 
-      const resRev = await fetch(`http://localhost:8000/api/reviews?product_id=${product.id}&category=${product.category}`)
+      const resRev = await fetch(`${import.meta.env.VITE_API_URL}/api/reviews?product_id=${product.id}&category=${product.category}`)
       const updatedRevs = await resRev.json()
       setReviews(updatedRevs || [])
       showToast('✨ Reviews updated!')

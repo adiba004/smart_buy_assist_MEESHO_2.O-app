@@ -6,7 +6,7 @@ export async function findSimilarReviews(
   category
 ) {
   try {
-    const res = await fetch(`http://localhost:8000/api/similar_reviews?dimension=${encodeURIComponent(dimensionLabel)}&type=${chipType}&product_id=${productId}&category=${category}`);
+    const res = await fetch(`${import.meta.env.VITE_API_URL}/api/similar_reviews?dimension=${encodeURIComponent(dimensionLabel)}&type=${chipType}&product_id=${productId}&category=${category}`);
     const data = await res.json();
     return data;
   } catch (err) {
