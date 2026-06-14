@@ -3,16 +3,14 @@ export async function findSimilarReviews(
   dimensionLabel,
   chipType,
   productId,
-  category,
-  apiKey
+  category
 ) {
   try {
     const res = await fetch(`http://localhost:8000/api/similar_reviews?dimension=${encodeURIComponent(dimensionLabel)}&type=${chipType}&product_id=${productId}&category=${category}`);
     const data = await res.json();
     return data;
   } catch (err) {
-    console.error('Vector search failed:', err)
-    return []
+    throw new Error(`Similar reviews search unavailable: ${err.message}`)
   }
 }
 

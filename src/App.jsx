@@ -5,14 +5,12 @@ import ProductPage from './ProductPage'
 import { PRODUCTS } from './productData'
 
 export default function App() {
-  const [screen, setScreen] = useState('apikey')
-  const [geminiKey, setGeminiKey] = useState('')
+  const [screen, setScreen] = useState('splash')
 
   return (
     <div className="fade-in" style={{ height: '100%', width: '100%' }}>
-      {screen === 'apikey' && (
+      {screen === 'splash' && (
         <Screen0 
-          setGeminiKey={setGeminiKey} 
           setScreen={setScreen} 
         />
       )}
@@ -24,21 +22,18 @@ export default function App() {
       {screen === 'fashion' && (
         <ProductPage 
           product={PRODUCTS.fashion} 
-          geminiKey={geminiKey} 
           setScreen={setScreen} 
         />
       )}
       {screen === 'skincare' && (
         <ProductPage 
           product={PRODUCTS.skincare} 
-          geminiKey={geminiKey} 
           setScreen={setScreen} 
         />
       )}
       {screen === 'home_product' && (
         <ProductPage 
           product={PRODUCTS.home} 
-          geminiKey={geminiKey} 
           setScreen={setScreen} 
         />
       )}

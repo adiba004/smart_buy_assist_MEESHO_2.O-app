@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react'
-import { generateChipsFromReviews } from './geminiApi'
-import { findSimilarReviews, generateMissingEmbeddings } from './vectorSearch'
+import { generateDynamicSummary } from './geminiApi'
+import { findSimilarReviews } from './vectorSearch'
 import { DIMENSION_RATINGS } from './productData'
 
-// Helper component for star rating display
 const Stars = ({ rating }) => {
   return (
     <span style={{ color: '#F16522', fontSize: 13 }}>
@@ -12,17 +11,18 @@ const Stars = ({ rating }) => {
   )
 }
 
-export default function ProductPage({ product, geminiKey, setScreen }) {
+export default function ProductPage({ product, setScreen }) {
   const [reviews, setReviews] = useState([])
   const [taxonomy, setTaxonomy] = useState([])
   const [chips, setChips] = useState(null)
   const [chipDetails, setChipDetails] = useState({})
   const [selectedChip, setSelectedChip] = useState(null)
   const [drawerReviews, setDrawerReviews] = useState([])
+  const [drawerSummary, setDrawerSummary] = useState("")
   const [drawerLoading, setDrawerLoading] = useState(false)
   const [showReviewForm, setShowReviewForm] = useState(false)
   const [isLoadingChips, setIsLoadingChips] = useState(true)
-  const [isEmbedding, setIsEmbedding] = useState(false)
+  const [chipsError, setChipsError] = useState(null)
   const [demoMode, setDemoMode] = useState(false)
   const [toast, setToast] = useState(null)
   const [selectedSize, setSelectedSize] = useState(product.defaultSize)
@@ -39,97 +39,69 @@ export default function ProductPage({ product, geminiKey, setScreen }) {
 
   async function initPage() {
     setIsLoadingChips(true)
+    setChipsError(null)
 
-    // 1. Load taxonomy for THIS category only from python backend
     const resTax = await fetch(`http://localhost:8000/api/taxonomy?category=${product.category}`)
     const tax = await resTax.json()
     setTaxonomy(tax || [])
 
-    // 2. Load reviews for THIS product only from python backend
     const resRev = await fetch(`http://localhost:8000/api/reviews?product_id=${product.id}&category=${product.category}`)
     const revs = await resRev.json()
     setReviews(revs || [])
 
-    // 3. Generate embeddings (handled by backend now)
-    setIsEmbedding(false)
+    // Create static chips from taxonomy (no AI analysis on load)
+    const positiveChips = (tax || [])
+      .filter(t => t.chip_type === 'positive')
+      .map(t => ({
+        label: t.dimension_label,
+        confidence: 0.8,
+        unique_buyer_count: 0,
+        summary: `Buyers mention ${t.dimension_label}`,
+        supporting_review_ids: []
+      }))
+      .slice(0, 5) // Limit to top 5
 
-    // 4. Try to get cached chips from Python backend
-    try {
-        const cacheRes = await fetch(`http://localhost:8000/api/chips_cache?product_id=${product.id}`)
-        if (cacheRes.ok) {
-            const cache = await cacheRes.json()
-            if (cache && cache.positive_chips?.length > 0) {
-              setChips({
-                positive: cache.positive_chips,
-                concerns: cache.concern_chips
-              })
-              const details = {}
-              ;[...(cache.positive_chips||[]), ...(cache.concern_chips||[])].forEach(d => {
-                details[d.label] = d
-              })
-              setChipDetails(details)
-              setIsLoadingChips(false)
-              return
-            }
-        }
-    } catch(e) {}
+    const concernChips = (tax || [])
+      .filter(t => t.chip_type === 'concern')
+      .map(t => ({
+        label: t.dimension_label,
+        confidence: 0.8,
+        unique_buyer_count: 0,
+        summary: `Concern: ${t.dimension_label}`,
+        supporting_review_ids: []
+      }))
+      .slice(0, 5) // Limit to top 5
 
-    // Generate via Gemini
-    await runGenerateChips(revs || [], tax || [])
+    setChips({ positive: positiveChips, concerns: concernChips })
+    const details = {}
+    ;[...positiveChips, ...concernChips].forEach(c => { details[c.label] = c })
+    setChipDetails(details)
     setIsLoadingChips(false)
   }
 
-  async function runGenerateChips(revs, tax) {
-    try {
-      const result = await generateChipsFromReviews(
-        product.category, revs, tax, geminiKey
-      )
-
-      const positiveChips = (result.positive_chips || []).filter(c => c.confidence >= 0.70)
-      const concernChips = (result.concern_chips || []).filter(c => c.confidence >= 0.70)
-
-      setChips({ positive: positiveChips, concerns: concernChips })
-      const details = {}
-      ;[...positiveChips, ...concernChips].forEach(c => { details[c.label] = c })
-      setChipDetails(details)
-
-      // Save to cache
-      await fetch(`http://localhost:8000/api/chips_cache`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          product_id: product.id,
-          positive_chips: positiveChips,
-          concern_chips: concernChips
-        })
-      })
-    } catch (err) {
-      console.error('Chip generation failed:', err)
-      showToast('AI temporarily unavailable. Try again.', 'error')
-    }
-  }
 
   async function handleChipTap(chip, chipType) {
     setSelectedChip({ ...chip, chipType })
     setDrawerLoading(true)
     setDrawerReviews([])
+    setDrawerSummary("Generating dynamic AI summary...")
 
     try {
       const similar = await findSimilarReviews(
-        chip.label, chipType, product.id, product.category, geminiKey
+        chip.label, chipType, product.id, product.category
       )
+      setDrawerReviews(similar)
+
+      // Dynamically summarize these exact 5 reviews
       if (similar.length > 0) {
-        setDrawerReviews(similar)
+        const dynSummary = await generateDynamicSummary(chip.label, similar)
+        setDrawerSummary(dynSummary)
       } else {
-        // Fallback
-        const detail = chipDetails[chip.label]
-        if (detail?.supporting_review_ids?.length > 0) {
-          // Since we changed to python backend, supporting_review_ids might not perfectly map
-          // But FAISS will return results, so we rarely hit this.
-        }
+        setDrawerSummary("No matching reviews found.")
       }
     } catch (err) {
       console.error(err)
+      setDrawerSummary(`Not working: ${err.message}`)
     }
     setDrawerLoading(false)
   }
@@ -156,16 +128,12 @@ export default function ProductPage({ product, geminiKey, setScreen }) {
       setReviewPhotos([])
       setShowReviewForm(false)
 
-      showToast('✅ Review submitted! Updating AI insights...')
+      showToast('✅ Review submitted!')
 
       const resRev = await fetch(`http://localhost:8000/api/reviews?product_id=${product.id}&category=${product.category}`)
       const updatedRevs = await resRev.json()
       setReviews(updatedRevs || [])
-
-      // Clear cache and regenerate
-      await fetch(`http://localhost:8000/api/chips_cache?product_id=${product.id}`, { method: 'DELETE' })
-      await runGenerateChips(updatedRevs || [], taxonomy)
-      showToast('✨ SmartBuy Assist insights updated!')
+      showToast('✨ Reviews updated!')
 
     } catch (err) {
       showToast('Submission failed. Try again.', 'error')
@@ -316,8 +284,6 @@ export default function ProductPage({ product, geminiKey, setScreen }) {
         </div>
         <div className="gray italic" style={{ fontSize: 11, marginTop: 4, marginBottom: 16 }}>AI Review Intelligence</div>
 
-        {isEmbedding && <div className="purple" style={{ fontSize: 11, marginBottom: 12 }}>⚡ Generating review embeddings...</div>}
-
         {demoMode ? (
           <div style={{ backgroundColor: '#F5F5F5', borderRadius: 8, padding: 16 }}>
             <div className="bold" style={{ fontSize: 14, marginBottom: 8 }}>📊 Building insights...</div>
@@ -328,12 +294,13 @@ export default function ProductPage({ product, geminiKey, setScreen }) {
         ) : isLoadingChips ? (
           <div className="flex-column center" style={{ padding: 24 }}>
             <div style={{ border: '3px solid #f3f3f3', borderTop: '3px solid #9B2D8E', borderRadius: '50%', width: 32, height: 32, animation: 'spin 1s linear infinite', margin: '0 auto 12px' }} />
-            <div className="gray" style={{ fontSize: 13 }}>Analysing {product.category} reviews...</div>
+            <div className="gray" style={{ fontSize: 13 }}>Loading {product.category} themes...</div>
             <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
           </div>
         ) : chips ? (
           <div>
-            <div style={{ color: '#2E7D32', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>✅ What buyers loved</div>
+            <div style={{ color: '#2E7D32', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>✅ What buyers mention</div>
+            <div className="gray italic" style={{ fontSize: 12, marginBottom: 12 }}>Click any theme to see top 5 reviews & AI analysis</div>
             <div className="chip-row" style={{ marginBottom: 16 }}>
               {chips.positive?.map((chip, i) => (
                 <div key={i} className="chip" style={{ backgroundColor: '#E8F5E9', color: '#2E7D32', border: '1px solid #2E7D32' }} onClick={() => handleChipTap(chip, 'positive')}>
@@ -342,17 +309,17 @@ export default function ProductPage({ product, geminiKey, setScreen }) {
               ))}
             </div>
 
-            <div style={{ color: '#C62828', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>⚠️ Watch out for</div>
+            <div style={{ color: '#C62828', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>⚠️ Common concerns</div>
             <div className="chip-row">
               {chips.concerns?.map((chip, i) => (
                 <div key={i} className="chip" style={{ backgroundColor: '#FFEBEE', color: '#C62828', border: '1px solid #C62828' }} onClick={() => handleChipTap(chip, 'concern')}>
-                  {chip.label} · {chip.unique_buyer_count} buyers
+                  {chip.label}
                 </div>
               ))}
             </div>
 
             <div className="flex-row justify-between align-center" style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-              <div style={{ color: '#888', fontSize: 11, fontStyle: 'italic' }}>✦ AI-summarised from buyer reviews</div>
+              <div style={{ color: '#888', fontSize: 11, fontStyle: 'italic' }}>✦ Click any theme for AI-powered insights</div>
               <div className="gray" style={{ fontSize: 11, cursor: 'pointer' }} onClick={() => showToast('Thanks! Our team will review this.')}>🚩 Report</div>
             </div>
           </div>
@@ -412,7 +379,7 @@ export default function ProductPage({ product, geminiKey, setScreen }) {
               <div style={{ backgroundColor: '#F8F8F8', borderRadius: 12, padding: 16 }}>
                 <div className="purple bold" style={{ fontSize: 12, marginBottom: 8 }}>🤖 AI Summary</div>
                 <div className="gray italic" style={{ fontSize: 14, lineHeight: 1.7 }}>
-                  {chipDetails[selectedChip.label]?.ai_summary || selectedChip.summary}
+                  {drawerSummary}
                 </div>
               </div>
               <div className="gray italic" style={{ fontSize: 11, marginTop: 8, marginBottom: 16 }}>

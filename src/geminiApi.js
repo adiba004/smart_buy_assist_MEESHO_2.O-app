@@ -1,13 +1,57 @@
 const GEMINI_BASE = 
   'https://generativelanguage.googleapis.com/v1beta'
 
-export async function getEmbedding(text, apiKey) {
+export async function getEmbedding(text) {
   // Handled by python backend now, but kept for signature
   return []
 }
 
+export async function generateDynamicSummary(dimensionLabel, reviews) {
+  if (!reviews || reviews.length === 0) return "No reviews available to summarize."
+  
+  const reviewsText = reviews.map((r, i) => `${i+1}. [${r.rating}★] "${r.review_text}"`).join('\n')
+  const prompt = `
+You are an AI assistant. Summarize these reviews specifically in relation to the product feature/dimension "${dimensionLabel}".
+Focus on what the main customer feedback is (positive or concern) based ONLY on the provided reviews.
+Keep the summary concise (2-3 sentences max) and direct.
+
+REVIEWS:
+${reviewsText}
+`
+
+  try {
+    const response = await fetch(
+      `${GEMINI_BASE}/models/gemini-2.5-flash:generateContent?key=${import.meta.env.VITE_GEMINI_API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.3
+          }
+        })
+      }
+    )
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      throw new Error(`API Error ${response.status}: ${errorData.error?.message || response.statusText}`)
+    }
+
+    const data = await response.json()
+    if (!data.candidates || !data.candidates[0]) {
+      throw new Error("Invalid API key or quota exceeded")
+    }
+    return data.candidates[0].content.parts[0].text.trim()
+  } catch (err) {
+    console.error('Gemini API Error:', err)
+    throw new Error(`AI Summary unavailable: ${err.message}`)
+  }
+}
+
 export async function generateChipsFromReviews(
-  category, reviews, taxonomy, apiKey
+  category, reviews, taxonomy
 ) {
   const positiveTax = taxonomy.filter(t => t.chip_type === 'positive')
   const concernTax = taxonomy.filter(t => t.chip_type === 'concern')
@@ -61,7 +105,7 @@ JSON FORMAT:
 
   try {
     const response = await fetch(
-      `${GEMINI_BASE}/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+      `${GEMINI_BASE}/models/gemini-2.5-flash:generateContent?key=${import.meta.env.VITE_GEMINI_API_KEY}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -75,6 +119,11 @@ JSON FORMAT:
       }
     )
 
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      throw new Error(`API Error ${response.status}: ${errorData.error?.message || response.statusText}`)
+    }
+
     const data = await response.json()
     if (!data.candidates || !data.candidates[0]) {
       throw new Error("Invalid response or quota exceeded")
@@ -85,41 +134,7 @@ JSON FORMAT:
     return JSON.parse(clean)
 
   } catch (err) {
-    console.warn("Falling back to simulated AI chips due to Gemini error:", err)
-    
-    // Simulate Gemini successfully extracting chips from the local backend reviews
-    if (category === 'fashion') {
-      return {
-        "positive_chips": [
-          { "label": "Fabric Quality", "confidence": 0.95, "unique_buyer_count": 8, "summary": "Buyers praised the soft, comfortable cotton fabric and good stitching." },
-          { "label": "Size & Fit", "confidence": 0.92, "unique_buyer_count": 6, "summary": "Many verified buyers mentioned the perfect fit and accurate sizing." },
-          { "label": "Colour Accuracy", "confidence": 0.85, "unique_buyer_count": 4, "summary": "Reviewers loved the beautiful color matching the pictures exactly." }
-        ],
-        "concern_chips": [
-          { "label": "Size & Fit", "confidence": 0.88, "unique_buyer_count": 3, "summary": "Some buyers found the sizing too tight around the chest." },
-          { "label": "Fabric Quality", "confidence": 0.81, "unique_buyer_count": 2, "summary": "A few customers complained about cheap or itchy material." }
-        ]
-      }
-    } else if (category === 'skincare') {
-      return {
-        "positive_chips": [
-          { "label": "Results", "confidence": 0.94, "unique_buyer_count": 7, "summary": "Buyers reported glowing skin and fading of dark spots after consistent use." },
-          { "label": "Skin Reaction", "confidence": 0.89, "unique_buyer_count": 5, "summary": "Users found it very gentle with no allergic reactions." }
-        ],
-        "concern_chips": [
-          { "label": "Skin Reaction", "confidence": 0.91, "unique_buyer_count": 3, "summary": "A few users with sensitive skin experienced severe breakouts or rashes." }
-        ]
-      }
-    } else {
-      return {
-        "positive_chips": [
-          { "label": "Softness & Feel", "confidence": 0.96, "unique_buyer_count": 9, "summary": "Customers frequently mentioned how soft, comfortable, and cozy the bedsheet feels." },
-          { "label": "Wash Durability", "confidence": 0.85, "unique_buyer_count": 4, "summary": "Several buyers confirmed the color and fabric hold up well after washing." }
-        ],
-        "concern_chips": [
-          { "label": "Wash Durability", "confidence": 0.88, "unique_buyer_count": 2, "summary": "Some reports of the bedsheet shrinking significantly after the first wash." }
-        ]
-      }
-    }
+    console.error('Gemini API Error:', err)
+    throw new Error(`AI chip generation unavailable: ${err.message}`)
   }
 }
